@@ -31,6 +31,11 @@ return [
 
         'main' => [
             'token' => env('TELEGRAM_BOT_TOKEN'),
+
+            // Read the token from a file (Docker/Kubernetes secrets) when "token"
+            // is empty, so it never ends up in bootstrap/cache/config.php.
+            'token_file' => env('TELEGRAM_BOT_TOKEN_FILE'),
+
             'username' => env('TELEGRAM_BOT_USERNAME'),
 
             // File where you register hears(), fallback(), on() ... for this bot.

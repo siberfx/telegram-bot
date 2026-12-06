@@ -15,6 +15,7 @@ use InvalidArgumentException;
 use Siberfx\TelegramBot\Api\FakeClient;
 use Siberfx\TelegramBot\Api\HttpClient;
 use Siberfx\TelegramBot\Contracts\Client;
+use Siberfx\TelegramBot\Exceptions\TelegramException;
 use Siberfx\TelegramBot\Testing\BotTester;
 
 /**
@@ -45,7 +46,7 @@ class BotManager
 
         $client ??= new HttpClient(
             $this->app->make(HttpFactory::class),
-            (string) ($config['token'] ?? ''),
+            $this->token($config),
             (string) ($config['api_url'] ?? 'https://api.telegram.org'),
             (int) ($config['http']['timeout'] ?? 30),
             (int) ($config['http']['retries'] ?? 2),
@@ -102,6 +103,27 @@ class BotManager
         unset($config['bots'], $config['default']);
 
         return array_replace($config, $bot);
+    }
+
+    /**
+     * The bot token: the "token" option, or the trimmed contents of "token_file".
+     *
+     * @param  array<string, mixed>  $config
+     */
+    public function token(array $config): string
+    {
+        $token = (string) ($config['token'] ?? '');
+        $file = (string) ($config['token_file'] ?? '');
+
+        if ($token !== '' || $file === '') {
+            return $token;
+        }
+
+        if (! is_file($file) || ! is_readable($file)) {
+            throw new TelegramException("The Telegram bot token file [{$file}] is not readable.");
+        }
+
+        return trim((string) file_get_contents($file));
     }
 
     public function has(string $name): bool
