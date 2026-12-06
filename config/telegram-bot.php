@@ -84,6 +84,10 @@ return [
         'path' => 'telegram/{bot}/webhook',
         'middleware' => [],
 
+        // Requests per minute per bot + client IP (null or 0 disables the
+        // limiter). Telegram delivers from a few IPs, so keep it generous.
+        'rate_limit' => env('TELEGRAM_WEBHOOK_RATE_LIMIT', 600),
+
         // Report handler exceptions but still answer 200, so Telegram does
         // not retry the same update forever.
         'swallow_exceptions' => true,
