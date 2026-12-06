@@ -93,6 +93,12 @@ return [
         // limiter). Telegram delivers from a few IPs, so keep it generous.
         'rate_limit' => env('TELEGRAM_WEBHOOK_RATE_LIMIT', 600),
 
+        // Only accept webhooks from these IPs / CIDR ranges (null = any).
+        // Telegram delivers from 149.154.160.0/20 and 91.108.4.0/22. Behind a
+        // load balancer, configure trusted proxies so the real IP is seen.
+        // Comma separated in the env: TELEGRAM_WEBHOOK_ALLOWED_IPS=149.154.160.0/20,91.108.4.0/22
+        'allowed_ips' => env('TELEGRAM_WEBHOOK_ALLOWED_IPS') ? explode(',', (string) env('TELEGRAM_WEBHOOK_ALLOWED_IPS')) : null,
+
         // Largest accepted webhook body in KB (413 above it, null disables).
         'max_payload_size' => env('TELEGRAM_WEBHOOK_MAX_PAYLOAD', 1024),
 

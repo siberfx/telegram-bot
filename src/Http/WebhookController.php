@@ -8,12 +8,14 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Siberfx\TelegramBot\BotManager;
 use Siberfx\TelegramBot\Jobs\ProcessUpdate;
+use Symfony\Component\HttpFoundation\IpUtils;
 use Throwable;
 
 final class WebhookController
 {
     public function __invoke(Request $request, BotManager $manager, string $bot): JsonResponse
     {
+        abort_unless($this->ipAllowed($request), 403);
         abort_unless($manager->has($bot), 404);
 
         $secret = (string) ($manager->config($bot)['webhook_secret'] ?? '');
@@ -55,6 +57,19 @@ final class WebhookController
         }
 
         return new JsonResponse(['ok' => true]);
+    }
+
+    private function ipAllowed(Request $request): bool
+    {
+        $allowed = config('telegram-bot.webhook.allowed_ips');
+
+        if ($allowed === null || $allowed === [] || $allowed === '') {
+            return true;
+        }
+
+        $ranges = array_values(array_filter(array_map('trim', (array) $allowed)));
+
+        return $request->ip() !== null && IpUtils::checkIp($request->ip(), $ranges);
     }
 
     private function tooLarge(Request $request): bool

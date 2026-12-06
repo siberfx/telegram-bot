@@ -121,3 +121,16 @@ it('rejects malformed json', function () {
         'CONTENT_TYPE' => 'application/json',
     ], content: '{"update_id": 1,')->assertStatus(400);
 });
+
+it('only accepts webhooks from allowed ips', function () {
+    Telegram::fake();
+    config(['telegram-bot.webhook.allowed_ips' => ['149.154.160.0/20', '91.108.4.0/22']]);
+
+    $this->withServerVariables(['REMOTE_ADDR' => '149.154.167.99'])
+        ->postJson('/telegram/main/webhook', textUpdate('/start'), webhookHeaders())
+        ->assertOk();
+
+    $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.7'])
+        ->postJson('/telegram/main/webhook', textUpdate('/start'), webhookHeaders())
+        ->assertForbidden();
+});
