@@ -23,6 +23,17 @@ it('rejects an invalid secret', function () {
     $this->postJson('/telegram/main/webhook', textUpdate('/start'), webhookHeaders('wrong'))->assertForbidden();
 });
 
+it('rejects a missing secret header', function () {
+    $this->postJson('/telegram/main/webhook', textUpdate('/start'))->assertForbidden();
+});
+
+it('accepts any request when no secret is configured', function () {
+    Telegram::fake();
+    config(['telegram-bot.bots.main.webhook_secret' => null]);
+
+    $this->postJson('/telegram/main/webhook', textUpdate('/start'))->assertOk();
+});
+
 it('returns 404 for unknown bots', function () {
     $this->postJson('/telegram/nope/webhook', textUpdate('/start'))->assertNotFound();
 });
