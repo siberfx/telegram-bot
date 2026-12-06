@@ -101,7 +101,7 @@ class TelegramBot
             $cache,
             $this->cachePrefix(),
             (int) ($config['conversations']['ttl'] ?? 1800),
-            ($config['conversations']['encrypt'] ?? false) ? $container->make(StringEncrypter::class) : null,
+            ($config['conversations']['encrypt'] ?? false) ? fn (): StringEncrypter => $container->make(StringEncrypter::class) : null,
         );
         $maxLength = $config['matching']['max_parameter_length'] ?? null;
         $this->matcher = new Matcher($this->middleware, is_numeric($maxLength) && (int) $maxLength > 0 ? (int) $maxLength : null);

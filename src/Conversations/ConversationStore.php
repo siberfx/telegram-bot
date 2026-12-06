@@ -25,7 +25,7 @@ final readonly class ConversationStore
         private Cache $cache,
         private string $prefix,
         private int $ttl,
-        private ?StringEncrypter $encrypter = null,
+        private StringEncrypter|Closure|null $encrypter = null,
     ) {}
 
     /**
@@ -46,8 +46,8 @@ final readonly class ConversationStore
             'params' => $params,
         ]));
 
-        if ($this->encrypter !== null) {
-            $payload = $this->encrypter->encryptString($payload);
+        if (($encrypter = $this->encrypter()) !== null) {
+            $payload = $encrypter->encryptString($payload);
         }
 
         $this->cache->put($this->key($chatId, $userId), $payload, $this->ttl);
@@ -61,9 +61,9 @@ final readonly class ConversationStore
             return null;
         }
 
-        if ($this->encrypter !== null) {
+        if (($encrypter = $this->encrypter()) !== null) {
             try {
-                $payload = $this->encrypter->decryptString($payload);
+                $payload = $encrypter->decryptString($payload);
             } catch (DecryptException) {
                 $this->forget($chatId, $userId);
 
@@ -90,6 +90,12 @@ final readonly class ConversationStore
     public function forget(int|string $chatId, int|string|null $userId): void
     {
         $this->cache->forget($this->key($chatId, $userId));
+    }
+
+    /** Resolved on first use, so apps without APP_KEY only fail when they use conversations. */
+    private function encrypter(): ?StringEncrypter
+    {
+        return $this->encrypter instanceof Closure ? ($this->encrypter)() : $this->encrypter;
     }
 
     private function key(int|string $chatId, int|string|null $userId): string

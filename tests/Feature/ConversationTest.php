@@ -84,3 +84,10 @@ it('forgets conversations after their ttl', function () {
         ->receives('Selim')
         ->assertReply('Fallback');
 })->after(fn () => Carbon::setTestNow());
+
+it('only needs an app key once a conversation is stored', function () {
+    config(['app.key' => null]);
+    app()->forgetInstance('encrypter');
+
+    Telegram::fake()->receives('/start')->assertReply('Welcome!');
+});
