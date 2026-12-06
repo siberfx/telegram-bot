@@ -38,6 +38,7 @@ use Siberfx\TelegramBot\Matching\Matcher;
 use Siberfx\TelegramBot\Middleware\MiddlewareStack;
 use Siberfx\TelegramBot\Outgoing\OutgoingMessage;
 use Siberfx\TelegramBot\Storage\Storage;
+use Siberfx\TelegramBot\Support\BotLogger;
 use Siberfx\TelegramBot\Support\FailedUpdates;
 use Throwable;
 
@@ -79,6 +80,8 @@ class TelegramBot
 
     protected readonly Matcher $matcher;
 
+    protected readonly BotLogger $logger;
+
     /** @param array<string, mixed> $config */
     public function __construct(
         public readonly string $name,
@@ -97,6 +100,7 @@ class TelegramBot
             ($config['conversations']['encrypt'] ?? false) ? $container->make(Encrypter::class) : null,
         );
         $this->matcher = new Matcher($this->middleware);
+        $this->logger = new BotLogger($container, (array) ($config['logging'] ?? []));
     }
 
     /* -----------------------------------------------------------------
@@ -316,6 +320,7 @@ class TelegramBot
                 $this->message = $message;
             }
 
+            $this->logger->update($this->logContext());
             $this->dispatchListeners($update);
 
             if ($this->message !== null
@@ -324,6 +329,7 @@ class TelegramBot
                 $this->process($this->message);
             }
         } catch (Throwable $e) {
+            $this->logger->error($e, $this->logContext());
             $this->handleException($e);
         } finally {
             $this->autoAnswerCallback();
@@ -580,11 +586,21 @@ class TelegramBot
      */
     public function sendRequest(string $method, array $params = []): mixed
     {
-        $result = $this->middleware->runSending(
-            ['method' => $method, 'params' => $params],
-            $this,
-            fn (array $request): mixed => $this->client->call($request['method'], $request['params']),
-        );
+        $started = hrtime(true);
+
+        try {
+            $result = $this->middleware->runSending(
+                ['method' => $method, 'params' => $params],
+                $this,
+                fn (array $request): mixed => $this->client->call($request['method'], $request['params']),
+            );
+        } catch (Throwable $e) {
+            $this->logger->request($method, (hrtime(true) - $started) / 1e6, $e, $this->logContext($params));
+
+            throw $e;
+        }
+
+        $this->logger->request($method, (hrtime(true) - $started) / 1e6, null, $this->logContext($params));
 
         if ($method === 'answerCallbackQuery') {
             $this->callbackAnswered = true;
@@ -894,6 +910,25 @@ class TelegramBot
     public function config(?string $key = null, mixed $default = null): mixed
     {
         return $key === null ? $this->config : Arr::get($this->config, $key, $default);
+    }
+
+    /**
+     * Correlation context for logs: the update id plus chat and user ids.
+     *
+     * @param  array<string, mixed>  $params  Outgoing request parameters
+     * @return array<string, mixed>
+     */
+    protected function logContext(array $params = []): array
+    {
+        $chatId = $params['chat_id'] ?? $this->message?->chatId;
+
+        return [
+            'bot' => $this->name,
+            'update_id' => $this->update?->data['update_id'] ?? null,
+            'update_type' => $this->update?->type(),
+            'chat_id' => is_scalar($chatId) ? $chatId : null,
+            'user_id' => $this->message?->senderId,
+        ];
     }
 
     protected function requireChatId(): int|string

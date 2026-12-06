@@ -159,6 +159,25 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Logging
+    |--------------------------------------------------------------------------
+    |
+    | Set a channel from config/logging.php (e.g. a daily "telegram" channel)
+    | to log bot traffic separately from the app log. Only metadata is
+    | written: ids, methods, durations and status, never message content.
+    |
+    */
+
+    'logging' => [
+        'channel' => env('TELEGRAM_LOG_CHANNEL'),
+        'level' => env('TELEGRAM_LOG_LEVEL', 'info'),
+        'updates' => true,
+        'requests' => true,
+        'errors' => true,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Global middleware
     |--------------------------------------------------------------------------
     |
