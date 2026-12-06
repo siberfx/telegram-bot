@@ -36,9 +36,13 @@ final class WebhookController
             return new JsonResponse(['ok' => true]);
         }
 
+        $telegram = $manager->bot($bot);
+
         try {
-            $manager->bot($bot)->handle($payload);
+            $telegram->handle($payload);
         } catch (Throwable $e) {
+            $telegram->recordFailure($payload, $e);
+
             if (! config('telegram-bot.webhook.swallow_exceptions', true)) {
                 throw $e;
             }

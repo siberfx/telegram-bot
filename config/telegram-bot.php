@@ -94,8 +94,16 @@ return [
         'rate_limit' => env('TELEGRAM_WEBHOOK_RATE_LIMIT', 600),
 
         // Report handler exceptions but still answer 200, so Telegram does
-        // not retry the same update forever.
+        // not retry the same update forever. Failures are still visible:
+        // the UpdateFailed event fires and `telegram-bot:failed` lists them.
         'swallow_exceptions' => true,
+
+        // How many failed updates to keep per bot, and for how many seconds
+        // (they contain user messages). 0 disables recording.
+        'failed_updates' => [
+            'keep' => 50,
+            'ttl' => 604800,
+        ],
     ],
 
     /*

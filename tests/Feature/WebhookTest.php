@@ -2,9 +2,12 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
+use Siberfx\TelegramBot\Events\UpdateFailed;
 use Siberfx\TelegramBot\Facades\Telegram;
 use Siberfx\TelegramBot\Jobs\ProcessUpdate;
+use Siberfx\TelegramBot\TelegramBot;
 
 it('handles webhook updates with a valid secret', function () {
     $tester = Telegram::fake();
@@ -53,4 +56,51 @@ it('can disable the webhook rate limit', function () {
     foreach (range(1, 5) as $ignored) {
         $this->postJson('/telegram/main/webhook', textUpdate('/start'), webhookHeaders())->assertOk();
     }
+});
+
+it('records swallowed exceptions and dispatches UpdateFailed', function () {
+    Event::fake([UpdateFailed::class]);
+    $tester = Telegram::fake(setup: fn (TelegramBot $bot) => $bot->hears('boom', fn () => throw new RuntimeException('Kaboom')));
+
+    $update = textUpdate('boom');
+    $this->postJson('/telegram/main/webhook', $update, webhookHeaders())->assertOk();
+
+    Event::assertDispatched(UpdateFailed::class, fn (UpdateFailed $e) => $e->exception->getMessage() === 'Kaboom');
+
+    $failed = $tester->bot->failedUpdates()->all();
+    expect($failed)->toHaveCount(1)
+        ->and($failed[0]['update_id'])->toBe($update['update_id'])
+        ->and($failed[0]['exception'])->toBe(RuntimeException::class);
+});
+
+it('rethrows handler exceptions when not swallowing them', function () {
+    config(['telegram-bot.webhook.swallow_exceptions' => false]);
+    Telegram::fake(setup: fn (TelegramBot $bot) => $bot->hears('boom', fn () => throw new RuntimeException('Kaboom')));
+
+    $this->withoutExceptionHandling();
+    $this->postJson('/telegram/main/webhook', textUpdate('boom'), webhookHeaders());
+})->throws(RuntimeException::class, 'Kaboom');
+
+it('lists, retries and flushes failed updates', function () {
+    $calls = 0;
+    $tester = Telegram::fake(setup: fn (TelegramBot $bot) => $bot->hears('boom', function (TelegramBot $bot) use (&$calls) {
+        if (++$calls === 1) {
+            throw new RuntimeException('Kaboom');
+        }
+
+        $bot->reply('Recovered');
+    }));
+
+    $update = textUpdate('boom');
+    $this->postJson('/telegram/main/webhook', $update, webhookHeaders())->assertOk();
+
+    $this->artisan('telegram-bot:failed')->expectsOutputToContain('Kaboom')->assertSuccessful();
+    $this->artisan('telegram-bot:failed', ['--retry' => $update['update_id']])->assertSuccessful();
+
+    $tester->assertSent('sendMessage', fn (array $p) => $p['text'] === 'Recovered');
+    expect($tester->bot->failedUpdates()->all())->toBe([]);
+
+    $tester->bot->failedUpdates()->record($update, new RuntimeException('again'));
+    $this->artisan('telegram-bot:failed', ['--flush' => true])->assertSuccessful();
+    expect($tester->bot->failedUpdates()->all())->toBe([]);
 });

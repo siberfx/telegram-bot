@@ -25,6 +25,7 @@ use Siberfx\TelegramBot\Conversations\PendingConversation;
 use Siberfx\TelegramBot\Enums\ChatAction;
 use Siberfx\TelegramBot\Enums\ParseMode;
 use Siberfx\TelegramBot\Events\RequestSent;
+use Siberfx\TelegramBot\Events\UpdateFailed;
 use Siberfx\TelegramBot\Events\UpdateReceived;
 use Siberfx\TelegramBot\Exceptions\TelegramException;
 use Siberfx\TelegramBot\Incoming\Answer;
@@ -37,6 +38,7 @@ use Siberfx\TelegramBot\Matching\Matcher;
 use Siberfx\TelegramBot\Middleware\MiddlewareStack;
 use Siberfx\TelegramBot\Outgoing\OutgoingMessage;
 use Siberfx\TelegramBot\Storage\Storage;
+use Siberfx\TelegramBot\Support\FailedUpdates;
 use Throwable;
 
 class TelegramBot
@@ -728,6 +730,36 @@ class TelegramBot
         $ttl = $this->config['storage']['ttl'] ?? null;
 
         return is_numeric($ttl) && (int) $ttl > 0 ? (int) $ttl : null;
+    }
+
+    /* -----------------------------------------------------------------
+     |  Failures
+     | ----------------------------------------------------------------- */
+
+    public function failedUpdates(): FailedUpdates
+    {
+        return new FailedUpdates(
+            $this->cache,
+            $this->cachePrefix().':failed-updates',
+            (int) ($this->config['webhook']['failed_updates']['keep'] ?? 50),
+            (int) ($this->config['webhook']['failed_updates']['ttl'] ?? 604800),
+        );
+    }
+
+    /**
+     * Record an update whose handling threw and dispatch UpdateFailed.
+     *
+     * @param  array<string, mixed>  $update
+     */
+    public function recordFailure(array $update, Throwable $exception): void
+    {
+        try {
+            $this->failedUpdates()->record($update, $exception);
+        } catch (Throwable $e) {
+            report($e);
+        }
+
+        $this->events?->dispatch(new UpdateFailed($this, $update, $exception));
     }
 
     /* -----------------------------------------------------------------

@@ -7,6 +7,7 @@ namespace Siberfx\TelegramBot\Jobs;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Siberfx\TelegramBot\BotManager;
+use Throwable;
 
 final class ProcessUpdate implements ShouldQueue
 {
@@ -24,5 +25,10 @@ final class ProcessUpdate implements ShouldQueue
     public function handle(BotManager $manager): void
     {
         $manager->bot($this->bot)->handle($this->update);
+    }
+
+    public function failed(Throwable $exception): void
+    {
+        app(BotManager::class)->bot($this->bot)->recordFailure($this->update, $exception);
     }
 }
