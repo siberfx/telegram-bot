@@ -50,6 +50,8 @@ class BotManager
             (string) ($config['api_url'] ?? 'https://api.telegram.org'),
             (int) ($config['http']['timeout'] ?? 30),
             (int) ($config['http']['retries'] ?? 2),
+            (bool) ($config['http']['retry_429'] ?? true),
+            (int) ($config['http']['max_retry_after'] ?? 5),
         );
 
         $cache ??= $this->app->make('cache')->store($config['cache']['store'] ?? null);

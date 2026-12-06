@@ -73,6 +73,11 @@ return [
     'http' => [
         'timeout' => (int) env('TELEGRAM_HTTP_TIMEOUT', 30),
         'retries' => (int) env('TELEGRAM_HTTP_RETRIES', 2),
+
+        // On HTTP 429 (flood control) wait Telegram's "retry_after" and retry
+        // once, but only when the wait is at most "max_retry_after" seconds.
+        'retry_429' => (bool) env('TELEGRAM_HTTP_RETRY_429', true),
+        'max_retry_after' => (int) env('TELEGRAM_HTTP_MAX_RETRY_AFTER', 5),
     ],
 
     // Default parse mode for outgoing text: "HTML", "MarkdownV2", "Markdown" or null.
