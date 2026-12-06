@@ -11,6 +11,12 @@ use Siberfx\TelegramBot\TelegramBot;
  *
  *     $bot->api()->sendPoll(['chat_id' => $id, 'question' => '?', 'options' => [...]]);
  *     $bot->api()->call('setChatTitle', [...]);
+ *
+ * @method mixed getMyCommands(array<string, mixed> $params = [])
+ * @method mixed deleteMyCommands(array<string, mixed> $params = [])
+ * @method mixed sendDice(array<string, mixed> $params = [])
+ * @method mixed sendPoll(array<string, mixed> $params = [])
+ * @method mixed setChatTitle(array<string, mixed> $params = [])
  */
 final readonly class Api
 {

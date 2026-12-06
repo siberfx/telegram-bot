@@ -96,6 +96,10 @@ final class MiddlewareStack
     {
         $interface = array_search($hook, self::HOOKS, true);
 
+        if ($interface === false) {
+            throw new InvalidArgumentException("Unknown middleware hook [{$hook}].");
+        }
+
         return array_values(array_filter(
             array_map($this->resolve(...), $middleware),
             static fn (object $m): bool => $m instanceof $interface,

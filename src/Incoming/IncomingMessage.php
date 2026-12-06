@@ -160,45 +160,56 @@ final class IncomingMessage
     /** @return list<Image> */
     public function images(): array
     {
-        return $this->attachments(AttachmentType::Image);
+        return $this->attachmentsOf(Image::class);
     }
 
     /** @return list<Video> */
     public function videos(): array
     {
-        return $this->attachments(AttachmentType::Video);
+        return $this->attachmentsOf(Video::class);
     }
 
     /** @return list<Audio> */
     public function audio(): array
     {
-        return $this->attachments(AttachmentType::Audio);
+        return $this->attachmentsOf(Audio::class);
     }
 
     public function voice(): ?Voice
     {
-        return $this->attachments(AttachmentType::Voice)[0] ?? null;
+        return $this->attachmentsOf(Voice::class)[0] ?? null;
     }
 
     /** @return list<Document> */
     public function documents(): array
     {
-        return $this->attachments(AttachmentType::Document);
+        return $this->attachmentsOf(Document::class);
     }
 
     public function sticker(): ?Sticker
     {
-        return $this->attachments(AttachmentType::Sticker)[0] ?? null;
+        return $this->attachmentsOf(Sticker::class)[0] ?? null;
     }
 
     public function location(): ?Location
     {
-        return $this->attachments(AttachmentType::Location)[0] ?? null;
+        return $this->attachmentsOf(Location::class)[0] ?? null;
     }
 
     public function contact(): ?Contact
     {
-        return $this->attachments(AttachmentType::Contact)[0] ?? null;
+        return $this->attachmentsOf(Contact::class)[0] ?? null;
+    }
+
+    /**
+     * @template T of Attachment
+     *
+     * @param  class-string<T>  $class
+     * @return list<T>
+     */
+    private function attachmentsOf(string $class): array
+    {
+        return array_values(array_filter($this->attachments, static fn (Attachment $a): bool => $a instanceof $class));
     }
 
     public function get(string $key, mixed $default = null): mixed

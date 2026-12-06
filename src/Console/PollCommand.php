@@ -51,7 +51,9 @@ final class PollCommand extends Command
         }
 
         if (extension_loaded('pcntl')) {
-            $this->trap([SIGINT, SIGTERM], fn () => $this->shouldStop = true);
+            $this->trap([SIGINT, SIGTERM], function (): void {
+                $this->shouldStop = true;
+            });
         }
 
         $me = $bot->me();

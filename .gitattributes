@@ -3,3 +3,4 @@
 /.github export-ignore
 /phpunit.xml.dist export-ignore
 /pint.json export-ignore
+/phpstan.neon.dist export-ignore

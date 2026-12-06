@@ -7,7 +7,7 @@ namespace Siberfx\TelegramBot;
 use Closure;
 use Illuminate\Contracts\Cache\Repository as Cache;
 use Illuminate\Contracts\Container\Container;
-use Illuminate\Contracts\Encryption\Encrypter;
+use Illuminate\Contracts\Encryption\StringEncrypter;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Support\Arr;
@@ -97,7 +97,7 @@ class TelegramBot
             $cache,
             $this->cachePrefix(),
             (int) ($config['conversations']['ttl'] ?? 1800),
-            ($config['conversations']['encrypt'] ?? false) ? $container->make(Encrypter::class) : null,
+            ($config['conversations']['encrypt'] ?? false) ? $container->make(StringEncrypter::class) : null,
         );
         $this->matcher = new Matcher($this->middleware);
         $this->logger = new BotLogger($container, (array) ($config['logging'] ?? []));
@@ -148,7 +148,7 @@ class TelegramBot
      *     $bot->hears('/start {payload?}', StartHandler::class);
      *     $bot->hears('order', OrderConversation::class);
      *
-     * @param  string|list<string>  $patterns
+     * @param  string|array<string>  $patterns
      */
     public function hears(string|array $patterns, Closure|string|array $handler): Command
     {
@@ -641,7 +641,7 @@ class TelegramBot
     /** Answer the current callback query (shows a toast or alert). */
     public function answerCallback(?string $text = null, bool $alert = false, ?string $url = null, int $cacheTime = 0): static
     {
-        $id = $this->message?->callbackQueryId ?? throw new LogicException('The current update is not a callback query.');
+        $id = $this->message->callbackQueryId ?? throw new LogicException('The current update is not a callback query.');
 
         $this->sendRequest('answerCallbackQuery', array_filter([
             'callback_query_id' => $id,
@@ -663,7 +663,7 @@ class TelegramBot
     public function editMessage(string|OutgoingMessage $message, ?int $messageId = null, int|string|null $chatId = null, array $params = []): mixed
     {
         $outgoing = $message instanceof OutgoingMessage ? $message : OutgoingMessage::create($message);
-        $messageId ??= $this->message?->messageId ?? throw new LogicException('No message id given to edit.');
+        $messageId ??= $this->message->messageId ?? throw new LogicException('No message id given to edit.');
 
         [$method, $payload] = $outgoing->toEditRequest($chatId ?? $this->requireChatId(), $messageId, $this->defaultParseMode());
 
@@ -674,7 +674,7 @@ class TelegramBot
     {
         return (bool) $this->sendRequest('deleteMessage', [
             'chat_id' => $chatId ?? $this->requireChatId(),
-            'message_id' => $messageId ?? $this->message?->messageId ?? throw new LogicException('No message id given to delete.'),
+            'message_id' => $messageId ?? $this->message->messageId ?? throw new LogicException('No message id given to delete.'),
         ]);
     }
 
@@ -726,7 +726,7 @@ class TelegramBot
 
     public function userStorage(int|string|null $userId = null): Storage
     {
-        $userId ??= $this->message?->senderId ?? throw new LogicException('No user id available for user storage.');
+        $userId ??= $this->message->senderId ?? throw new LogicException('No user id available for user storage.');
 
         return new Storage($this->cache, $this->cachePrefix().':storage:user:'.$userId, $this->storageTtl());
     }
@@ -933,7 +933,7 @@ class TelegramBot
 
     protected function requireChatId(): int|string
     {
-        return $this->message?->chatId ?? throw new LogicException('The current update has no chat.');
+        return $this->message->chatId ?? throw new LogicException('The current update has no chat.');
     }
 
     protected function defaultParseMode(): ?ParseMode

@@ -7,7 +7,7 @@ namespace Siberfx\TelegramBot\Conversations;
 use Closure;
 use Illuminate\Contracts\Cache\Repository as Cache;
 use Illuminate\Contracts\Encryption\DecryptException;
-use Illuminate\Contracts\Encryption\Encrypter;
+use Illuminate\Contracts\Encryption\StringEncrypter;
 use Laravel\SerializableClosure\SerializableClosure;
 use Siberfx\TelegramBot\Outgoing\OutgoingMessage;
 
@@ -25,7 +25,7 @@ final readonly class ConversationStore
         private Cache $cache,
         private string $prefix,
         private int $ttl,
-        private ?Encrypter $encrypter = null,
+        private ?StringEncrypter $encrypter = null,
     ) {}
 
     /**
