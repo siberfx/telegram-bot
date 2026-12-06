@@ -163,3 +163,16 @@ it('generates a webhook secret with rotation steps', function () {
         ->expectsOutputToContain('TELEGRAM_WEBHOOK_PREVIOUS_SECRETS')
         ->assertSuccessful();
 });
+
+it('isolates the webhooks of multiple bots', function () {
+    config(['telegram-bot.bots.second' => ['token' => '654321:SECOND', 'routes' => null, 'webhook_secret' => 'second-secret']]);
+
+    $main = Telegram::fake('main', fn (TelegramBot $bot) => $bot->hears('hi', fn (TelegramBot $bot) => $bot->reply('from main')));
+    $second = Telegram::fake('second', fn (TelegramBot $bot) => $bot->hears('hi', fn (TelegramBot $bot) => $bot->reply('from second')));
+
+    $this->postJson('/telegram/second/webhook', textUpdate('hi'), webhookHeaders('second-secret'))->assertOk();
+    $this->postJson('/telegram/second/webhook', textUpdate('hi'), webhookHeaders())->assertForbidden();
+
+    $second->assertSent('sendMessage', fn (array $p) => $p['text'] === 'from second');
+    expect($main->client->calls())->toBe([]);
+});
