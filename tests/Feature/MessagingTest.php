@@ -3,7 +3,9 @@
 declare(strict_types=1);
 
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Sleep;
 use Siberfx\TelegramBot\Attachments\Image;
 use Siberfx\TelegramBot\Attachments\Location;
 use Siberfx\TelegramBot\Enums\ParseMode;
@@ -128,4 +130,24 @@ describe('http client', function () {
                     ->and($e->getMessage())->not->toContain('TEST-TOKEN');
             });
     });
+});
+
+it('throttles bursts of outgoing messages', function () {
+    Sleep::fake(syncWithCarbon: true);
+    config(['telegram-bot.rate_limit.per_second' => 2]);
+
+    $tester = Telegram::fake();
+    $tester->bot->say('Hi', [1, 2, 3, 4, 5]);
+
+    expect($tester->client->calls('sendMessage'))->toHaveCount(5);
+    Sleep::assertSleptTimes(2);
+})->after(fn () => Carbon::setTestNow());
+
+it('does not throttle when the outgoing rate limit is disabled', function () {
+    Sleep::fake();
+    config(['telegram-bot.rate_limit.per_second' => null]);
+
+    Telegram::fake()->bot->say('Hi', range(1, 50));
+
+    Sleep::assertNeverSlept();
 });

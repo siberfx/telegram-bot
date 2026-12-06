@@ -166,6 +166,14 @@ return [
         'ttl' => env('TELEGRAM_STORAGE_TTL'),
     ],
 
+    'rate_limit' => [
+        // Messages per second this bot sends (send*, copy*, forward*). Above
+        // it, requests wait for the next second instead of hitting Telegram's
+        // flood control (~30/s). Shared across workers through the cache.
+        // null or 0 disables.
+        'per_second' => env('TELEGRAM_RATE_LIMIT_PER_SECOND', 25),
+    ],
+
     'matching' => [
         // Maximum length of a hears() parameter such as {name}; longer
         // values do not match (null = no limit). Parameters are raw user

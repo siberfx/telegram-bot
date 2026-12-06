@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace Siberfx\TelegramBot;
 
 use Closure;
+use Illuminate\Cache\RateLimiter;
 use Illuminate\Contracts\Cache\Repository as Cache;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Encryption\StringEncrypter;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Sleep;
 use Illuminate\Support\Traits\Macroable;
 use InvalidArgumentException;
 use LogicException;
@@ -587,6 +589,7 @@ class TelegramBot
      */
     public function sendRequest(string $method, array $params = []): mixed
     {
+        $this->throttleOutgoing($method);
         $started = hrtime(true);
 
         try {
@@ -610,6 +613,28 @@ class TelegramBot
         $this->events?->dispatch(new RequestSent($this, $method, $params, $result));
 
         return $result;
+    }
+
+    /**
+     * Keep message sending under Telegram's ~30 messages/second bot limit by
+     * waiting for a free slot (rate_limit.per_second, shared through the cache).
+     */
+    protected function throttleOutgoing(string $method): void
+    {
+        $perSecond = (int) ($this->config['rate_limit']['per_second'] ?? 0);
+
+        if ($perSecond <= 0 || $method === 'sendChatAction' || ! preg_match('/^(send|copy|forward)/', $method)) {
+            return;
+        }
+
+        $limiter = new RateLimiter($this->cache);
+        $key = $this->cachePrefix().':outgoing';
+
+        for ($waits = 0; $waits < 10 && $limiter->tooManyAttempts($key, $perSecond); $waits++) {
+            Sleep::for(max(1, $limiter->availableIn($key)))->seconds();
+        }
+
+        $limiter->hit($key, 1);
     }
 
     /** Dynamic access to every Bot API method: $bot->api()->sendDice([...]). */
