@@ -7,6 +7,7 @@ namespace Siberfx\TelegramBot;
 use Closure;
 use Illuminate\Contracts\Cache\Repository as Cache;
 use Illuminate\Contracts\Container\Container;
+use Illuminate\Contracts\Encryption\Encrypter;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Support\Arr;
@@ -87,7 +88,12 @@ class TelegramBot
     ) {
         $this->middleware = new MiddlewareStack($container);
         $this->middleware->add(...(array) ($config['middleware'] ?? []));
-        $this->conversations = new ConversationStore($cache, $this->cachePrefix(), (int) ($config['conversations']['ttl'] ?? 1800));
+        $this->conversations = new ConversationStore(
+            $cache,
+            $this->cachePrefix(),
+            (int) ($config['conversations']['ttl'] ?? 1800),
+            ($config['conversations']['encrypt'] ?? false) ? $container->make(Encrypter::class) : null,
+        );
         $this->matcher = new Matcher($this->middleware);
     }
 

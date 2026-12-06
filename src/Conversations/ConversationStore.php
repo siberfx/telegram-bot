@@ -6,6 +6,8 @@ namespace Siberfx\TelegramBot\Conversations;
 
 use Closure;
 use Illuminate\Contracts\Cache\Repository as Cache;
+use Illuminate\Contracts\Encryption\DecryptException;
+use Illuminate\Contracts\Encryption\Encrypter;
 use Laravel\SerializableClosure\SerializableClosure;
 use Siberfx\TelegramBot\Outgoing\OutgoingMessage;
 
@@ -14,6 +16,8 @@ use Siberfx\TelegramBot\Outgoing\OutgoingMessage;
  *
  * The payload is serialized to a plain string before it hits the cache, so it
  * works with Laravel 13's `cache.serializable_classes = false` hardening.
+ * With an encrypter the string is encrypted and authenticated, and payloads
+ * that fail verification are never unserialized.
  */
 final readonly class ConversationStore
 {
@@ -21,6 +25,7 @@ final readonly class ConversationStore
         private Cache $cache,
         private string $prefix,
         private int $ttl,
+        private ?Encrypter $encrypter = null,
     ) {}
 
     /**
@@ -41,6 +46,10 @@ final readonly class ConversationStore
             'params' => $params,
         ]));
 
+        if ($this->encrypter !== null) {
+            $payload = $this->encrypter->encryptString($payload);
+        }
+
         $this->cache->put($this->key($chatId, $userId), $payload, $this->ttl);
     }
 
@@ -50,6 +59,16 @@ final readonly class ConversationStore
 
         if (! is_string($payload)) {
             return null;
+        }
+
+        if ($this->encrypter !== null) {
+            try {
+                $payload = $this->encrypter->decryptString($payload);
+            } catch (DecryptException) {
+                $this->forget($chatId, $userId);
+
+                return null;
+            }
         }
 
         $data = @unserialize($payload);

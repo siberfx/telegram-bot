@@ -131,6 +131,11 @@ return [
 
         // Remove the inline keyboard of a question once a button was pressed.
         'remove_keyboard_on_answer' => true,
+
+        // Encrypt (and MAC) waiting conversations with the app key. Payloads
+        // that fail verification are discarded instead of being unserialized,
+        // so a poisoned cache cannot inject PHP objects.
+        'encrypt' => (bool) env('TELEGRAM_ENCRYPT_CONVERSATIONS', true),
     ],
 
     'storage' => [
