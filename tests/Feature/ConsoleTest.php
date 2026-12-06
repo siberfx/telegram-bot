@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\File;
+use Siberfx\TelegramBot\Facades\Telegram;
 
 it('chats with the bot in tinker without contacting Telegram', function () {
     $this->artisan('telegram-bot:tinker')
@@ -34,4 +35,36 @@ it('generates conversation classes', function () {
         ->and(file_get_contents($path))->toContain('class OrderConversation extends Conversation');
 
     File::deleteDirectory(app_path('Telegram'));
+});
+
+it('reports a healthy bot', function () {
+    Telegram::fake();
+
+    $this->artisan('telegram-bot:health')
+        ->expectsOutputToContain('@fake_bot')
+        ->expectsOutputToContain('All checks passed.')
+        ->assertSuccessful();
+});
+
+it('fails the health check without a token', function () {
+    config(['telegram-bot.bots.main.token' => null]);
+
+    $this->artisan('telegram-bot:health', ['--bot' => 'main'])
+        ->expectsOutputToContain('TELEGRAM_BOT_TOKEN')
+        ->assertFailed();
+});
+
+it('fails the health check for unknown bots', function () {
+    $this->artisan('telegram-bot:health', ['--bot' => 'nope'])->assertFailed();
+});
+
+it('warns about risky production settings', function () {
+    Telegram::fake();
+    $this->app['env'] = 'production';
+    config(['telegram-bot.bots.main.webhook_secret' => null, 'telegram-bot.conversations.encrypt' => false]);
+
+    $this->artisan('telegram-bot:health')
+        ->expectsOutputToContain('TELEGRAM_WEBHOOK_SECRET is not set')
+        ->expectsOutputToContain('Payloads are not encrypted.')
+        ->assertSuccessful();
 });

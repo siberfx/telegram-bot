@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Siberfx\TelegramBot\Console\CommandsCommand;
 use Siberfx\TelegramBot\Console\FailedCommand;
+use Siberfx\TelegramBot\Console\HealthCommand;
 use Siberfx\TelegramBot\Console\InstallCommand;
 use Siberfx\TelegramBot\Console\MakeConversationCommand;
 use Siberfx\TelegramBot\Console\PollCommand;
@@ -59,6 +60,7 @@ final class TelegramBotServiceProvider extends ServiceProvider
             MakeConversationCommand::class,
             StorageFlushCommand::class,
             FailedCommand::class,
+            HealthCommand::class,
         ]);
     }
 
