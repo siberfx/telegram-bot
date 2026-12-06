@@ -99,7 +99,8 @@ class TelegramBot
             (int) ($config['conversations']['ttl'] ?? 1800),
             ($config['conversations']['encrypt'] ?? false) ? $container->make(StringEncrypter::class) : null,
         );
-        $this->matcher = new Matcher($this->middleware);
+        $maxLength = $config['matching']['max_parameter_length'] ?? null;
+        $this->matcher = new Matcher($this->middleware, is_numeric($maxLength) && (int) $maxLength > 0 ? (int) $maxLength : null);
         $this->logger = new BotLogger($container, (array) ($config['logging'] ?? []));
     }
 

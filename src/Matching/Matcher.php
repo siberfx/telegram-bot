@@ -10,7 +10,13 @@ use Siberfx\TelegramBot\Middleware\MiddlewareStack;
 
 final readonly class Matcher
 {
-    public function __construct(private MiddlewareStack $middleware) {}
+    /**
+     * @param  int|null  $maxParameterLength  Longer pattern parameters do not match
+     */
+    public function __construct(
+        private MiddlewareStack $middleware,
+        private ?int $maxParameterLength = null,
+    ) {}
 
     /**
      * @param  list<Command>  $commands
@@ -36,7 +42,7 @@ final readonly class Matcher
             $middleware = [...$global, ...$this->middleware->filter($command->getMiddleware(), 'matching')];
 
             foreach ($command->patterns as $pattern) {
-                $params = $command->matchPattern($pattern, $message->text);
+                $params = $this->withinLimit($command->matchPattern($pattern, $message->text));
                 $regexMatched = $params !== null;
 
                 $isMatch = $middleware === []
@@ -52,5 +58,24 @@ final readonly class Matcher
         }
 
         return $matched;
+    }
+
+    /**
+     * @param  array<string, string|null>|null  $params
+     * @return array<string, string|null>|null
+     */
+    private function withinLimit(?array $params): ?array
+    {
+        if ($params === null || $this->maxParameterLength === null) {
+            return $params;
+        }
+
+        foreach ($params as $value) {
+            if ($value !== null && mb_strlen($value) > $this->maxParameterLength) {
+                return null;
+            }
+        }
+
+        return $params;
     }
 }

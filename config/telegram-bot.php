@@ -166,6 +166,13 @@ return [
         'ttl' => env('TELEGRAM_STORAGE_TTL'),
     ],
 
+    'matching' => [
+        // Maximum length of a hears() parameter such as {name}; longer
+        // values do not match (null = no limit). Parameters are raw user
+        // text: escape them in replies with ParseMode::Html->escape().
+        'max_parameter_length' => env('TELEGRAM_MAX_PARAMETER_LENGTH'),
+    ],
+
     'callbacks' => [
         // Automatically answerCallbackQuery when your handler did not.
         'auto_answer' => true,

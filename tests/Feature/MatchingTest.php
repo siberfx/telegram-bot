@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Siberfx\TelegramBot\Enums\ChatType;
+use Siberfx\TelegramBot\Enums\ParseMode;
 use Siberfx\TelegramBot\Facades\Telegram;
 use Siberfx\TelegramBot\Incoming\IncomingMessage;
 use Siberfx\TelegramBot\Middleware\Heard;
@@ -188,4 +189,18 @@ describe('callback queries', function () {
 
         expect($tester->client->calls('answerCallbackQuery'))->toHaveCount(1);
     });
+});
+
+it('does not match parameters longer than the configured limit', function () {
+    config(['telegram-bot.matching.max_parameter_length' => 10]);
+
+    Telegram::fake()
+        ->receives('call me Selim')->assertReply('Hello Selim')
+        ->receives('call me '.str_repeat('x', 11))->assertReply('Fallback');
+});
+
+it('escapes user text for every parse mode', function () {
+    expect(ParseMode::Html->escape('<b>"Tom" & Jerry</b>'))->toBe('&lt;b&gt;&quot;Tom&quot; &amp; Jerry&lt;/b&gt;')
+        ->and(ParseMode::MarkdownV2->escape('1+1=2. *bold* _x_ [a](b) \\'))->toBe('1\+1\=2\. \*bold\* \_x\_ \[a\]\(b\) \\\\')
+        ->and(ParseMode::Markdown->escape('*a* _b_ `c` [d]'))->toBe('\*a\* \_b\_ \`c\` \[d]');
 });
