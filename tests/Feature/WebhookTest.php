@@ -104,3 +104,20 @@ it('lists, retries and flushes failed updates', function () {
     $this->artisan('telegram-bot:failed', ['--flush' => true])->assertSuccessful();
     expect($tester->bot->failedUpdates()->all())->toBe([]);
 });
+
+it('rejects payloads larger than the limit', function () {
+    config(['telegram-bot.webhook.max_payload_size' => 1]);
+
+    $update = textUpdate(str_repeat('a', 2048));
+
+    $this->postJson('/telegram/main/webhook', $update, webhookHeaders())
+        ->assertStatus(413)
+        ->assertJson(['ok' => false]);
+});
+
+it('rejects malformed json', function () {
+    $this->call('POST', '/telegram/main/webhook', server: [
+        'HTTP_X-Telegram-Bot-Api-Secret-Token' => 'top-secret',
+        'CONTENT_TYPE' => 'application/json',
+    ], content: '{"update_id": 1,')->assertStatus(400);
+});

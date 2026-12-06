@@ -93,6 +93,9 @@ return [
         // limiter). Telegram delivers from a few IPs, so keep it generous.
         'rate_limit' => env('TELEGRAM_WEBHOOK_RATE_LIMIT', 600),
 
+        // Largest accepted webhook body in KB (413 above it, null disables).
+        'max_payload_size' => env('TELEGRAM_WEBHOOK_MAX_PAYLOAD', 1024),
+
         // Report handler exceptions but still answer 200, so Telegram does
         // not retry the same update forever. Failures are still visible:
         // the UpdateFailed event fires and `telegram-bot:failed` lists them.

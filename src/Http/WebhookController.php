@@ -22,6 +22,10 @@ final class WebhookController
             abort(403);
         }
 
+        if ($this->tooLarge($request)) {
+            return new JsonResponse(['ok' => false, 'error' => 'Payload too large.'], 413);
+        }
+
         $payload = $request->json()->all();
 
         if (! isset($payload['update_id'])) {
@@ -51,5 +55,18 @@ final class WebhookController
         }
 
         return new JsonResponse(['ok' => true]);
+    }
+
+    private function tooLarge(Request $request): bool
+    {
+        $limit = (int) config('telegram-bot.webhook.max_payload_size', 1024) * 1024;
+
+        if ($limit <= 0) {
+            return false;
+        }
+
+        // Check the header first so oversized bodies are never parsed.
+        return (int) $request->headers->get('Content-Length', '0') > $limit
+            || strlen($request->getContent()) > $limit;
     }
 }
