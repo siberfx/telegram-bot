@@ -158,6 +158,13 @@ return [
         // that fail verification are discarded instead of being unserialized,
         // so a poisoned cache cannot inject PHP objects.
         'encrypt' => (bool) env('TELEGRAM_ENCRYPT_CONVERSATIONS', true),
+
+        // Updates of the same chat + user are processed one at a time under
+        // a cache lock held for at most "lock" seconds (0 disables). Others
+        // wait up to "lock_wait" seconds, then run anyway. Needs a cache
+        // store with lock support (redis, database, file, array...).
+        'lock' => 10,
+        'lock_wait' => 5,
     ],
 
     'storage' => [

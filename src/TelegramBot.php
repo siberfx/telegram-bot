@@ -6,6 +6,8 @@ namespace Siberfx\TelegramBot;
 
 use Closure;
 use Illuminate\Cache\RateLimiter;
+use Illuminate\Contracts\Cache\LockProvider;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Contracts\Cache\Repository as Cache;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Encryption\StringEncrypter;
@@ -329,13 +331,39 @@ class TelegramBot
             if ($this->message !== null
                 && $this->message->hasContent()
                 && in_array($update->type(), self::PROCESSABLE_TYPES, true)) {
-                $this->process($this->message);
+                $this->withConversationLock($this->message, fn () => $this->process($this->message));
             }
         } catch (Throwable $e) {
             $this->logger->error($e, $this->logContext());
             $this->handleException($e);
         } finally {
             $this->autoAnswerCallback();
+        }
+    }
+
+    /**
+     * Process updates of the same chat + user one at a time, so two quick
+     * messages cannot read and write the same conversation concurrently.
+     */
+    protected function withConversationLock(IncomingMessage $message, Closure $callback): void
+    {
+        $seconds = (int) ($this->config['conversations']['lock'] ?? 0);
+        $store = $this->cache->getStore();
+
+        if ($seconds <= 0 || $message->chatId === null || ! $store instanceof LockProvider) {
+            $callback();
+
+            return;
+        }
+
+        $key = $this->cachePrefix().':conversation-lock:'.$message->chatId.':'.($message->senderId ?? $message->chatId);
+
+        try {
+            $store->lock($key, $seconds)->block((int) ($this->config['conversations']['lock_wait'] ?? 5), $callback);
+        } catch (LockTimeoutException) {
+            // Losing the update is worse than a rare race: handle it anyway.
+            $this->container->make('log')->warning('Telegram conversation lock timed out, processing without it.', $this->logContext());
+            $callback();
         }
     }
 
