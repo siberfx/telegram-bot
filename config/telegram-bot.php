@@ -47,6 +47,10 @@ return [
             // Sent to Telegram on setWebhook and verified on every webhook call.
             'webhook_secret' => env('TELEGRAM_WEBHOOK_SECRET'),
 
+            // Still accepted (never sent to Telegram) while rotating the secret.
+            // `php artisan telegram-bot:webhook secret` prints the steps.
+            'webhook_previous_secrets' => array_filter(explode(',', (string) env('TELEGRAM_WEBHOOK_PREVIOUS_SECRETS', ''))),
+
             // Empty array = Telegram default (all update types except a few).
             'allowed_updates' => [],
 

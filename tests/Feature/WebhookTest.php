@@ -145,3 +145,21 @@ it('only accepts webhooks from allowed ips', function () {
         ->postJson('/telegram/main/webhook', textUpdate('/start'), webhookHeaders())
         ->assertForbidden();
 });
+
+it('accepts previous secrets while rotating', function () {
+    Telegram::fake();
+    config([
+        'telegram-bot.bots.main.webhook_secret' => 'new-secret',
+        'telegram-bot.bots.main.webhook_previous_secrets' => ['old-secret'],
+    ]);
+
+    $this->postJson('/telegram/main/webhook', textUpdate('/start'), webhookHeaders('new-secret'))->assertOk();
+    $this->postJson('/telegram/main/webhook', textUpdate('/start'), webhookHeaders('old-secret'))->assertOk();
+    $this->postJson('/telegram/main/webhook', textUpdate('/start'), webhookHeaders('top-secret'))->assertForbidden();
+});
+
+it('generates a webhook secret with rotation steps', function () {
+    $this->artisan('telegram-bot:webhook', ['action' => 'secret'])
+        ->expectsOutputToContain('TELEGRAM_WEBHOOK_PREVIOUS_SECRETS')
+        ->assertSuccessful();
+});

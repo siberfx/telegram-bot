@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Siberfx\TelegramBot\Console;
 
 use Illuminate\Console\Command;
+use Illuminate\Support\Str;
 use Siberfx\TelegramBot\BotManager;
 use Symfony\Component\Console\Attribute\AsCommand;
 
@@ -12,7 +13,7 @@ use Symfony\Component\Console\Attribute\AsCommand;
 final class WebhookCommand extends Command
 {
     protected $signature = 'telegram-bot:webhook
-        {action=info : set, info or delete}
+        {action=info : set, info, delete or secret}
         {--bot= : The bot (defaults to the default bot)}
         {--url= : Webhook URL (defaults to config or the package route)}
         {--drop-pending : Drop pending updates}';
@@ -30,6 +31,7 @@ final class WebhookCommand extends Command
         }
 
         return match ($this->argument('action')) {
+            'secret' => $this->generateSecret(),
             'set' => $this->set($name, $manager),
             'delete' => $this->delete($name, $manager),
             'info' => $this->showInfo($manager->bot($name)->webhookInfo()),
@@ -76,9 +78,27 @@ final class WebhookCommand extends Command
         return self::SUCCESS;
     }
 
+    /** Generate a new secret and explain how to rotate it without dropping updates. */
+    private function generateSecret(): int
+    {
+        $secret = Str::random(64);
+
+        $this->components->info('New webhook secret generated.');
+        $this->line("  <fg=green>{$secret}</>");
+        $this->newLine();
+        $this->components->bulletList([
+            'Move the current secret to TELEGRAM_WEBHOOK_PREVIOUS_SECRETS (it stays accepted).',
+            'Set TELEGRAM_WEBHOOK_SECRET to the new secret and deploy (re-run config:cache).',
+            'Run `php artisan telegram-bot:webhook set` so Telegram sends the new secret.',
+            'Once updates arrive with the new secret, clear TELEGRAM_WEBHOOK_PREVIOUS_SECRETS.',
+        ]);
+
+        return self::SUCCESS;
+    }
+
     private function invalidAction(): int
     {
-        $this->components->error('The action must be one of: set, info, delete.');
+        $this->components->error('The action must be one of: set, info, delete, secret.');
 
         return self::INVALID;
     }

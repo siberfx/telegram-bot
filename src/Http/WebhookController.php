@@ -18,11 +18,7 @@ final class WebhookController
         abort_unless($this->ipAllowed($request), 403);
         abort_unless($manager->has($bot), 404);
 
-        $secret = (string) ($manager->config($bot)['webhook_secret'] ?? '');
-
-        if ($secret !== '' && ! hash_equals($secret, (string) $request->header('X-Telegram-Bot-Api-Secret-Token'))) {
-            abort(403);
-        }
+        abort_unless($this->secretValid($request, $manager->config($bot)), 403);
 
         if ($this->tooLarge($request)) {
             return new JsonResponse(['ok' => false, 'error' => 'Payload too large.'], 413);
@@ -57,6 +53,24 @@ final class WebhookController
         }
 
         return new JsonResponse(['ok' => true]);
+    }
+
+    /** @param array<string, mixed> $config */
+    private function secretValid(Request $request, array $config): bool
+    {
+        $secrets = array_values(array_filter(
+            [(string) ($config['webhook_secret'] ?? ''), ...array_map('strval', (array) ($config['webhook_previous_secrets'] ?? []))],
+            static fn (string $secret): bool => $secret !== '',
+        ));
+
+        if ($secrets === []) {
+            return true;
+        }
+
+        $given = (string) $request->header('X-Telegram-Bot-Api-Secret-Token');
+
+        // Compare against every secret (no early exit) to keep timing uniform.
+        return array_reduce($secrets, static fn (bool $valid, string $secret): bool => hash_equals($secret, $given) || $valid, false);
     }
 
     private function ipAllowed(Request $request): bool
