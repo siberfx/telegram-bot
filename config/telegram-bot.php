@@ -133,6 +133,12 @@ return [
         'remove_keyboard_on_answer' => true,
     ],
 
+    'storage' => [
+        // Seconds user/chat/bot storage is kept after its last write
+        // (null = forever). Keeps abandoned users from piling up in the cache.
+        'ttl' => env('TELEGRAM_STORAGE_TTL'),
+    ],
+
     'callbacks' => [
         // Automatically answerCallbackQuery when your handler did not.
         'auto_answer' => true,

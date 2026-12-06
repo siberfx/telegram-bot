@@ -12,6 +12,7 @@ use Siberfx\TelegramBot\Console\CommandsCommand;
 use Siberfx\TelegramBot\Console\InstallCommand;
 use Siberfx\TelegramBot\Console\MakeConversationCommand;
 use Siberfx\TelegramBot\Console\PollCommand;
+use Siberfx\TelegramBot\Console\StorageFlushCommand;
 use Siberfx\TelegramBot\Console\TinkerCommand;
 use Siberfx\TelegramBot\Console\WebhookCommand;
 
@@ -55,6 +56,7 @@ final class TelegramBotServiceProvider extends ServiceProvider
             PollCommand::class,
             CommandsCommand::class,
             MakeConversationCommand::class,
+            StorageFlushCommand::class,
         ]);
     }
 

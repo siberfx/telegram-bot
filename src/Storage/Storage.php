@@ -10,6 +10,7 @@ use Illuminate\Support\Arr;
 /**
  * Simple persistent key/value storage scoped to a user, chat or the bot.
  * Values should be scalars or arrays (see cache.serializable_classes).
+ * With a TTL, every write keeps the data for another TTL seconds.
  *
  *     $bot->userStorage()->put('name', 'Selim');
  *     $bot->userStorage()->get('name');
@@ -19,6 +20,7 @@ final readonly class Storage
     public function __construct(
         private Cache $cache,
         private string $key,
+        private ?int $ttl = null,
     ) {}
 
     public function get(string $key, mixed $default = null): mixed
@@ -80,7 +82,11 @@ final readonly class Storage
     /** @param array<string, mixed> $data */
     private function save(array $data): self
     {
-        $this->cache->forever($this->key, $data);
+        if ($this->ttl !== null && $this->ttl > 0) {
+            $this->cache->put($this->key, $data, $this->ttl);
+        } else {
+            $this->cache->forever($this->key, $data);
+        }
 
         return $this;
     }

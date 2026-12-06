@@ -704,17 +704,24 @@ class TelegramBot
     {
         $userId ??= $this->message?->senderId ?? throw new LogicException('No user id available for user storage.');
 
-        return new Storage($this->cache, $this->cachePrefix().':storage:user:'.$userId);
+        return new Storage($this->cache, $this->cachePrefix().':storage:user:'.$userId, $this->storageTtl());
     }
 
     public function chatStorage(int|string|null $chatId = null): Storage
     {
-        return new Storage($this->cache, $this->cachePrefix().':storage:chat:'.($chatId ?? $this->requireChatId()));
+        return new Storage($this->cache, $this->cachePrefix().':storage:chat:'.($chatId ?? $this->requireChatId()), $this->storageTtl());
     }
 
     public function botStorage(): Storage
     {
-        return new Storage($this->cache, $this->cachePrefix().':storage:bot');
+        return new Storage($this->cache, $this->cachePrefix().':storage:bot', $this->storageTtl());
+    }
+
+    protected function storageTtl(): ?int
+    {
+        $ttl = $this->config['storage']['ttl'] ?? null;
+
+        return is_numeric($ttl) && (int) $ttl > 0 ? (int) $ttl : null;
     }
 
     /* -----------------------------------------------------------------
