@@ -9,7 +9,9 @@ a console <b>tinker</b> and a fluent <b>testing</b> API — Telegram-first, full
 <p align="center">
 <a href="https://packagist.org/packages/siberfx/telegram-bot"><img src="https://img.shields.io/packagist/v/siberfx/telegram-bot.svg?style=flat-square" alt="Latest Version"></a>
 <a href="https://github.com/siberfx/telegram-bot/actions/workflows/tests.yml"><img src="https://img.shields.io/github/actions/workflow/status/siberfx/telegram-bot/tests.yml?branch=main&label=tests&style=flat-square" alt="Tests"></a>
-<a href="https://github.com/siberfx/telegram-bot/actions/workflows/lint.yml"><img src="https://img.shields.io/github/actions/workflow/status/siberfx/telegram-bot/lint.yml?branch=main&label=pint&style=flat-square" alt="Code style"></a>
+<a href="https://github.com/siberfx/telegram-bot/actions/workflows/lint.yml"><img src="https://img.shields.io/github/actions/workflow/status/siberfx/telegram-bot/lint.yml?branch=main&label=lint&style=flat-square" alt="Pint & PHPStan"></a>
+<a href="phpstan.neon.dist"><img src="https://img.shields.io/badge/phpstan-level%205-2A5EA7?style=flat-square" alt="PHPStan level 5"></a>
+<a href="https://packagist.org/packages/siberfx/telegram-bot/stats"><img src="https://img.shields.io/packagist/dt/siberfx/telegram-bot.svg?style=flat-square" alt="Downloads"></a>
 <img src="https://img.shields.io/badge/php-%5E8.4-777BB4?style=flat-square&logo=php&logoColor=white" alt="PHP ^8.4">
 <img src="https://img.shields.io/badge/laravel-13.x-FF2D20?style=flat-square&logo=laravel&logoColor=white" alt="Laravel 13">
 <a href="LICENSE.md"><img src="https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square" alt="MIT License"></a>
@@ -60,6 +62,9 @@ $bot->hears('call me {name}', function (TelegramBot $bot, string $name) {
   - [Long polling (development)](#long-polling-development)
   - [Webhook (production)](#webhook-production)
   - [Queued updates](#queued-updates)
+  - [Health checks & failed updates](#health-checks--failed-updates)
+  - [Logging & audit trail](#logging--audit-trail)
+- [Production checklist](#production-checklist)
 - [Multiple bots](#multiple-bots)
 - [Testing](#testing)
 - [Recipes](#recipes)
@@ -160,10 +165,12 @@ return [
     'bots' => [
         'main' => [
             'token'           => env('TELEGRAM_BOT_TOKEN'),
+            'token_file'      => env('TELEGRAM_BOT_TOKEN_FILE'),    // read the token from a secret file instead
             'username'        => env('TELEGRAM_BOT_USERNAME'),
             'routes'          => base_path('routes/telegram.php'),  // where hears() etc. live
             'webhook_url'     => env('TELEGRAM_WEBHOOK_URL'),       // null = route('telegram-bot.webhook')
             'webhook_secret'  => env('TELEGRAM_WEBHOOK_SECRET'),    // verified on every webhook call
+            'webhook_previous_secrets' => [],                       // still accepted while rotating
             'allowed_updates' => [],                                // e.g. ['message', 'callback_query']
             'commands'        => [                                  // synced by telegram-bot:commands
                 'start' => 'Start the bot',
@@ -173,14 +180,18 @@ return [
     ],
 
     'api_url'    => env('TELEGRAM_API_URL', 'https://api.telegram.org'),  // or your local Bot API server
-    'http'       => ['timeout' => 30, 'retries' => 2],
+    'http'       => ['timeout' => 30, 'retries' => 2, 'retry_429' => true, 'max_retry_after' => 5],
     'parse_mode' => env('TELEGRAM_PARSE_MODE'),  // HTML | MarkdownV2 | Markdown | null
 
     'webhook' => [
         'enabled'            => true,
         'path'               => 'telegram/{bot}/webhook',
         'middleware'         => [],
+        'rate_limit'         => 600,   // requests/minute per bot + IP (null/0 = off)
+        'allowed_ips'        => null,  // e.g. ['149.154.160.0/20', '91.108.4.0/22']
+        'max_payload_size'   => 1024,  // KB, larger bodies get 413
         'swallow_exceptions' => true,  // report errors but answer 200 so Telegram doesn't retry forever
+        'failed_updates'     => ['keep' => 50, 'ttl' => 604800],  // see telegram-bot:failed
     ],
 
     'queue' => [
@@ -190,9 +201,22 @@ return [
     ],
 
     'cache'         => ['store' => env('TELEGRAM_CACHE_STORE'), 'prefix' => 'telegram-bot'],
-    'conversations' => ['ttl' => 1800, 'remove_keyboard_on_answer' => true],
-    'callbacks'     => ['auto_answer' => true],
-    'middleware'    => [],  // global middleware class names
+    'conversations' => [
+        'ttl' => 1800,
+        'remove_keyboard_on_answer' => true,
+        'encrypt' => true,   // encrypt + authenticate waiting conversations with APP_KEY
+        'lock' => 10,        // process one update per chat + user at a time (seconds, 0 = off)
+        'lock_wait' => 5,
+    ],
+    'storage'    => ['ttl' => env('TELEGRAM_STORAGE_TTL')],  // seconds, null = forever
+    'rate_limit' => ['per_second' => 25],                     // outgoing messages per second
+    'matching'   => ['max_parameter_length' => null],         // longest accepted {parameter}
+    'callbacks'  => ['auto_answer' => true],
+
+    'logging' => ['channel' => env('TELEGRAM_LOG_CHANNEL'), 'level' => 'info', 'updates' => true, 'requests' => true, 'errors' => true],
+    'audit'   => ['enabled' => env('TELEGRAM_AUDIT', false), 'channel' => env('TELEGRAM_AUDIT_CHANNEL')],
+
+    'middleware' => [],  // global middleware class names
 
     'tinker' => [
         'user'    => ['id' => 100000001, 'first_name' => 'Tinker', 'username' => 'tinker', 'language_code' => 'en'],
@@ -207,8 +231,22 @@ return [
 | `bots.*.webhook_secret` | Sent as `secret_token` on `setWebhook` and compared (timing-safe) with the `X-Telegram-Bot-Api-Secret-Token` header. |
 | `parse_mode` | Default parse mode for all outgoing text and captions. Per-message `->html()` / `->markdown()` overrides it. |
 | `cache.store` | Cache store for conversations and storage. Use a persistent store (redis, database) in production. |
+| `bots.*.token_file` | Path to a file holding the token (Docker/Kubernetes secrets), used when `token` is empty. Keeps the token out of `bootstrap/cache/config.php`. |
+| `bots.*.webhook_previous_secrets` | Secrets that are still accepted (never sent to Telegram) while you rotate `webhook_secret`. |
+| `http.retry_429` | On flood control (HTTP 429) wait Telegram's `retry_after` and retry once, when it is at most `http.max_retry_after` seconds. |
+| `webhook.rate_limit` | Requests per minute per bot and client IP. Telegram delivers from a few IPs, so keep it generous. |
+| `webhook.allowed_ips` | Only accept webhooks from these IPs / CIDR ranges (`TELEGRAM_WEBHOOK_ALLOWED_IPS`, comma separated). |
+| `webhook.max_payload_size` | Largest accepted webhook body in KB; larger requests get `413` before the JSON is parsed. |
+| `webhook.failed_updates` | How many failed updates to keep per bot and for how long (they contain user messages). |
 | `conversations.ttl` | Seconds a conversation waits for an answer before it expires. |
+| `conversations.encrypt` | Encrypts and authenticates conversation payloads with `APP_KEY`; tampered payloads are discarded, never unserialized. |
+| `conversations.lock` | Updates of the same chat + user are processed one at a time under a cache lock. |
+| `storage.ttl` | Seconds user/chat/bot storage is kept after its last write. `null` keeps it forever. |
+| `rate_limit.per_second` | Outgoing `send*`, `copy*` and `forward*` calls wait for a free slot above this rate (shared through the cache). |
+| `matching.max_parameter_length` | `hears()` parameters longer than this don't match. |
 | `callbacks.auto_answer` | Answers callback queries automatically when your handler didn't, so the button spinner stops. |
+| `logging.channel` | Log channel for bot traffic (metadata only). `null` disables it. |
+| `audit.enabled` | Writes one audit entry per outgoing request to `audit.channel`. |
 
 ## The routes file
 
@@ -416,6 +454,18 @@ $bot->reply(
 ```
 
 Set `TELEGRAM_PARSE_MODE=HTML` to use HTML everywhere by default.
+
+User text (`hears()` parameters, answers, names) is raw input. Escape it before putting it in formatted messages:
+
+```php
+use Siberfx\TelegramBot\Enums\ParseMode;
+
+$bot->hears('call me {name}', function (TelegramBot $bot, string $name) {
+    $bot->reply(OutgoingMessage::create('Hello <b>'.ParseMode::Html->escape($name).'</b>')->html());
+});
+
+ParseMode::MarkdownV2->escape('1+1=2.');   // 1\+1\=2\.
+```
 
 ### Sending to any chat
 
@@ -669,6 +719,9 @@ Telegram::startConversation(new FeedbackConversation($order->id), chatId: $order
 - Stored in the cache configured by `cache.store` for `conversations.ttl` seconds.
 - Properties must be serializable (scalars, arrays, enums, Eloquent models…). The bot instance is never stored.
 - The payload is serialized to a string first, so it works with Laravel 13's `cache.serializable_classes = false` default.
+- With `conversations.encrypt` (the default) the string is encrypted and authenticated with `APP_KEY`. A payload that was tampered with in the cache is discarded and never unserialized. Rotating `APP_KEY` ends conversations that are in progress.
+- Prefer method names (`$this->ask('Name?', 'askEmail')`) over closures for long-lived conversations: they survive deploys that change the closure's code.
+- Updates of the same chat + user are processed one at a time (`conversations.lock`), so two quick taps cannot corrupt the conversation state.
 - `$bot->hasConversation()` and `$bot->stopConversation()` check or clear it manually.
 
 ## Sending attachments
@@ -884,6 +937,13 @@ Telegram::userStorage($telegramUserId)->get('name');    // from anywhere
 
 Store scalars and arrays (Laravel 13 blocks unserializing objects from the cache by default).
 
+By default storage never expires. Set `TELEGRAM_STORAGE_TTL` (seconds) to drop data of users who stopped talking to the bot; every write keeps the data for another TTL. To honour an erasure request (GDPR):
+
+```bash
+php artisan telegram-bot:storage:flush --user=123456789 --chat=123456789
+php artisan telegram-bot:storage:flush --bot-storage
+```
+
 ## Events
 
 ### Telegram events
@@ -922,6 +982,7 @@ $bot->on(['chat_join_request', 'poll_answer'], SomeHandler::class);
 |---|---|
 | `Siberfx\TelegramBot\Events\UpdateReceived` | every update (`$event->bot`, `$event->update`) |
 | `Siberfx\TelegramBot\Events\RequestSent` | every Bot API request (`method`, `params`, `result`) |
+| `Siberfx\TelegramBot\Events\UpdateFailed` | an update threw, also when the webhook swallowed it (`bot`, `update`, `exception`) |
 
 ```php
 Event::listen(UpdateReceived::class, fn (UpdateReceived $e) => Metrics::increment('telegram.updates'));
@@ -942,7 +1003,12 @@ $bot->exception(Throwable::class, function (Throwable $e, TelegramBot $bot) {
 });
 ```
 
-Unhandled exceptions bubble up. In the webhook they are reported and a `200` is still returned, so Telegram does not keep retrying the update (`webhook.swallow_exceptions`).
+Unhandled exceptions bubble up. In the webhook they are reported and a `200` is still returned, so Telegram does not keep retrying the update (`webhook.swallow_exceptions`). They don't disappear: the update is kept for `telegram-bot:failed` and `UpdateFailed` is dispatched, so you can alert on it:
+
+```php
+Event::listen(UpdateFailed::class, fn (UpdateFailed $e) => Notification::route('slack', config('services.slack.ops'))
+    ->notify(new TelegramUpdateFailed($e->update['update_id'], $e->exception)));
+```
 
 ## Tinker — chat in your terminal
 
@@ -1026,8 +1092,21 @@ php artisan telegram-bot:commands                                     # sync the
 
 - Telegram only calls **HTTPS** URLs. Locally you can use `herd share`, `expose` or `ngrok` and pass `--url`.
 - With `webhook_secret` set, requests without the right `X-Telegram-Bot-Api-Secret-Token` header get a `403`.
+- The route is throttled per bot and client IP (`webhook.rate_limit`, `429` above it).
+- Bodies above `webhook.max_payload_size` get a `413` before they are parsed.
+- With `webhook.allowed_ips` set, other IPs get a `403`. Telegram delivers from `149.154.160.0/20` and `91.108.4.0/22`. Behind a load balancer or Cloudflare, configure [trusted proxies](https://laravel.com/docs/requests#configuring-trusted-proxies) so the real client IP is used.
 - The route has no session/CSRF middleware. Add your own via `webhook.middleware`.
 - Unknown bot names return `404`, invalid payloads `400`.
+
+Rotate the webhook secret without losing updates:
+
+```bash
+php artisan telegram-bot:webhook secret   # prints a new secret and the steps below
+```
+
+1. Move the current secret to `TELEGRAM_WEBHOOK_PREVIOUS_SECRETS` and put the new one in `TELEGRAM_WEBHOOK_SECRET`, then deploy. Both are accepted.
+2. Run `php artisan telegram-bot:webhook set` so Telegram starts sending the new secret.
+3. Clear `TELEGRAM_WEBHOOK_PREVIOUS_SECRETS`.
 
 Deploy script example:
 
@@ -1035,6 +1114,7 @@ Deploy script example:
 php artisan config:cache
 php artisan telegram-bot:webhook set
 php artisan telegram-bot:commands
+php artisan telegram-bot:health   # fails the deploy when the bot can't work
 ```
 
 ### Queued updates
@@ -1051,7 +1131,69 @@ TELEGRAM_QUEUE_NAME=telegram
 php artisan queue:work redis --queue=telegram
 ```
 
-Each update becomes a `Siberfx\TelegramBot\Jobs\ProcessUpdate` job with `$tries = 1` (replies must not be sent twice).
+Each update becomes a `Siberfx\TelegramBot\Jobs\ProcessUpdate` job with `$tries = 1` (replies must not be sent twice). A failed job is also recorded for `telegram-bot:failed` and dispatches `UpdateFailed`.
+
+### Health checks & failed updates
+
+```bash
+php artisan telegram-bot:health              # every bot; --bot=main for one
+```
+
+```
+  Token .................................................. OK configured
+  Routes file ............................. OK /app/routes/telegram.php
+  Telegram API (getMe) ......................................... OK @my_bot
+  Cache ...................................................... OK redis
+  Webhook ......... OK https://bot.example.com/telegram/main/webhook (pending: 0)
+```
+
+It checks the token, routes file, Telegram connectivity (`getMe`), a cache round-trip and the webhook status (including Telegram's `last_error_message`). In production it also warns about a missing webhook secret, a disabled rate limit, unencrypted conversations, a token inside the config cache, and swallowed exceptions nobody listens to. It exits with `1` when a check fails, so you can run it in a deploy script or from the scheduler:
+
+```php
+Schedule::command('telegram-bot:health')->everyFiveMinutes()->emailOutputOnFailure('ops@example.com');
+```
+
+Updates whose handler threw are kept per bot (`webhook.failed_updates`, default: the last 50 for 7 days):
+
+```bash
+php artisan telegram-bot:failed                    # list
+php artisan telegram-bot:failed --retry=827340013  # handle an update again once it's fixed
+php artisan telegram-bot:failed --flush
+```
+
+### Logging & audit trail
+
+Send bot traffic to its own channel instead of mixing it with the app log:
+
+```php
+// config/logging.php
+'telegram' => ['driver' => 'daily', 'path' => storage_path('logs/telegram.log'), 'days' => 14],
+'telegram-audit' => ['driver' => 'daily', 'path' => storage_path('logs/telegram-audit.log'), 'days' => 365],
+```
+
+```dotenv
+TELEGRAM_LOG_CHANNEL=telegram          # updates, requests (method, duration, status) and errors
+TELEGRAM_AUDIT=true
+TELEGRAM_AUDIT_CHANNEL=telegram-audit  # one entry per outgoing request: action, chat, initiating user, outcome
+```
+
+Every entry carries `bot`, `update_id` (the correlation id), `chat_id` and `user_id`. Message text, captions, contacts and other user content are never logged.
+
+## Production checklist
+
+| | Setting | Why |
+|---|---|---|
+| ☐ | `TELEGRAM_WEBHOOK_SECRET` set (64 random chars, `telegram-bot:webhook secret`) | Only Telegram can post updates. |
+| ☐ | `TELEGRAM_WEBHOOK_ALLOWED_IPS=149.154.160.0/20,91.108.4.0/22` + trusted proxies | Spoofed updates are blocked even if the secret leaks. |
+| ☐ | `webhook.rate_limit` and `webhook.max_payload_size` left on | Limits floods and memory exhaustion on the endpoint. |
+| ☐ | `TELEGRAM_BOT_TOKEN_FILE` instead of an inline token, or keep `bootstrap/cache` private | `config:cache` writes the token to `bootstrap/cache/config.php`. |
+| ☐ | `TELEGRAM_CACHE_STORE=redis` (or `database`), not shared with untrusted apps | Conversations and storage persist and support locks. |
+| ☐ | `conversations.encrypt` left on | A poisoned cache cannot inject PHP objects. |
+| ☐ | `TELEGRAM_STORAGE_TTL` set (e.g. `7776000` = 90 days) | No unbounded growth, no indefinite retention of personal data. |
+| ☐ | A listener on `UpdateFailed` or a `TELEGRAM_LOG_CHANNEL` | Swallowed exceptions are still noticed. |
+| ☐ | `TELEGRAM_AUDIT=true` on an append-only channel (if you need an audit trail) | Who did what, when, in which chat. |
+| ☐ | `telegram-bot:health` in the deploy script and the scheduler | Broken tokens or webhooks are noticed before users notice. |
+| ☐ | `TELEGRAM_QUEUE=true` with a worker for heavy handlers | Telegram gets a fast `200`; slow handlers don't time out. |
 
 ## Multiple bots
 
@@ -1243,18 +1385,18 @@ final class OrderShipped implements ShouldQueue
 ```php
 use Siberfx\TelegramBot\Exceptions\TelegramApiException;
 
+// Sends are throttled to rate_limit.per_second (25/s) and short 429 waits are
+// retried automatically, so a plain loop stays under Telegram's limits.
 User::whereNotNull('telegram_id')->lazy()->each(function (User $user) {
     try {
         Telegram::say('New feature is live 🚀', $user->telegram_id);
     } catch (TelegramApiException $e) {
         if ($e->retryAfter()) {
-            sleep($e->retryAfter());
+            sleep($e->retryAfter());   // a long flood-control wait (> http.max_retry_after)
         } elseif ($e->errorCode === 403) {
             $user->update(['telegram_id' => null]);   // the user blocked the bot
         }
     }
-
-    usleep(40_000);   // stay under ~30 messages/second
 });
 ```
 
@@ -1329,8 +1471,11 @@ $bot->receivesVoice(function (TelegramBot $bot) {
 | `telegram-bot:install [--force]` | Publish config and create `routes/telegram.php` |
 | `telegram-bot:tinker [--bot=] [--user=] [--group]` | Chat with your bot in the console (no Telegram calls) |
 | `telegram-bot:poll [--bot=] [--timeout=30] [--once] [--delete-webhook]` | Run with long polling |
-| `telegram-bot:webhook {set\|info\|delete} [--bot=] [--url=] [--drop-pending]` | Manage the webhook |
+| `telegram-bot:webhook {set\|info\|delete\|secret} [--bot=] [--url=] [--drop-pending]` | Manage the webhook; `secret` generates a new secret with rotation steps |
 | `telegram-bot:commands [--bot=] [--list] [--delete]` | Sync the bot's command menu from config |
+| `telegram-bot:health [--bot=]` | Check token, Telegram API, cache and webhook; exit code 1 on failure |
+| `telegram-bot:failed [--bot=] [--retry=] [--flush]` | List, retry or flush updates that failed |
+| `telegram-bot:storage:flush [--bot=] [--user=*] [--chat=*] [--bot-storage]` | Erase stored data (GDPR erasure requests) |
 | `make:telegram-conversation {name}` | Generate `app/Telegram/Conversations/{Name}.php` |
 
 ## Coming from BotMan
@@ -1359,11 +1504,15 @@ The concepts map one-to-one; the API is just Telegram-specific and typed.
 
 ## Security
 
-- Always set `webhook_secret` in production — the webhook rejects calls without the matching header.
-- The bot token never appears in exception messages; keep it out of logs and version control.
-- Validate user input like any other request: `hears()` parameters are raw user text.
+See the [production checklist](#production-checklist) for the full list. In short:
+
+- Always set `webhook_secret` in production — the webhook rejects calls without the matching header (timing-safe comparison). Pin Telegram's IP ranges with `webhook.allowed_ips` for defence in depth.
+- The webhook is rate limited and size limited out of the box.
+- The bot token never appears in exception messages (`#[SensitiveParameter]`). `php artisan config:cache` writes it to `bootstrap/cache/config.php`; use `token_file` if that directory isn't private.
+- Validate user input like any other request: `hears()` parameters are raw user text. Escape it in formatted replies with `ParseMode::Html->escape()`, and cap it with `matching.max_parameter_length` if needed.
 - Use `->fromUsers()` / groups for admin features; Telegram user ids cannot be spoofed via the webhook when the secret is set.
-- Conversations and storage live in your cache — use a private, persistent store.
+- Conversations and storage live in your cache — use a private, persistent store. Conversations are encrypted and authenticated by default, and `storage.ttl` limits retention.
+- Logs and the audit trail contain ids and metadata only, never message content.
 
 If you discover a security issue, please email **info@siberfx.com** instead of opening an issue.
 
@@ -1373,12 +1522,16 @@ If you discover a security issue, please email **info@siberfx.com** instead of o
 |---|---|
 | `Conflict: can't use getUpdates method while webhook is active` | `php artisan telegram-bot:poll --delete-webhook` |
 | Webhook gets no updates | `php artisan telegram-bot:webhook info` shows `last_error_message`. Check HTTPS, the secret, and that the route isn't behind auth middleware. |
-| `403` on the webhook | The `webhook_secret` changed — run `telegram-bot:webhook set` again. |
+| `403` on the webhook | The `webhook_secret` changed — run `telegram-bot:webhook set` again (use `webhook_previous_secrets` while rotating). With `webhook.allowed_ips`, check your trusted proxies so the real IP is seen. |
+| `429` on the webhook | `webhook.rate_limit` is too low for your traffic; raise it. |
+| `413` on the webhook | The update is larger than `webhook.max_payload_size`. |
+| Something failed but Telegram got `200` | `php artisan telegram-bot:failed` lists the update and the exception; `--retry=` replays it. |
+| Conversations end after an upgrade or key rotation | Encrypted conversations can't be read after `APP_KEY` changes; the user simply starts again. |
 | Buttons keep spinning | Your handler threw before finishing, or `callbacks.auto_answer` is disabled. |
 | Conversation forgets its answers | You're using the `array` cache store in production, or the conversation expired (`conversations.ttl`). |
 | Handlers not found | Check `bots.*.routes` and run `php artisan config:clear`. |
 | Commands work in private but not in groups | Disable privacy mode in @BotFather, or address the bot with `/cmd@your_bot`. |
-| `Too Many Requests: retry after N` | Respect `$e->retryAfter()`; keep broadcasts under ~30 msg/s. |
+| `Too Many Requests: retry after N` | Short waits are retried automatically (`http.max_retry_after`); for longer ones respect `$e->retryAfter()`. Lower `rate_limit.per_second` if it keeps happening. |
 
 ## Changelog
 
@@ -1390,6 +1543,8 @@ See [CHANGELOG.md](CHANGELOG.md).
 composer install
 composer test        # Pest
 composer lint        # Pint
+composer analyse     # PHPStan (Larastan, level 5)
+composer check       # all of the above, as in CI
 ```
 
 The package's own suite is written in [Pest 4](https://pestphp.com) on top of Orchestra Testbench (`tests/Pest.php` binds the Testbench `TestCase` to `tests/Feature`). Pull requests are welcome — please add a Pest test for new behaviour.
