@@ -18,10 +18,16 @@ final class BotLogger
 {
     private ?LoggerInterface $channel = null;
 
-    /** @param array<string, mixed> $options */
+    private ?LoggerInterface $auditChannel = null;
+
+    /**
+     * @param  array<string, mixed>  $options  The "logging" config
+     * @param  array<string, mixed>  $audit  The "audit" config
+     */
     public function __construct(
         private readonly Container $container,
         private readonly array $options = [],
+        private readonly array $audit = [],
     ) {}
 
     public function enabled(string $type): bool
@@ -56,6 +62,28 @@ final class BotLogger
         }
 
         $this->log($error === null ? (string) ($this->options['level'] ?? 'info') : 'warning', 'Telegram request sent', $context);
+    }
+
+    /**
+     * Audit trail of what the bot did, on whose behalf: one entry per outgoing
+     * request with the method, target chat, initiating user and outcome.
+     *
+     * @param  array<string, mixed>  $context
+     */
+    public function audit(string $method, mixed $result, ?Throwable $error, array $context): void
+    {
+        if (! ($this->audit['enabled'] ?? false)) {
+            return;
+        }
+
+        $context = ['action' => $method, 'ok' => $error === null] + $context + [
+            'message_id' => is_array($result) ? ($result['message_id'] ?? null) : null,
+            'error_code' => $error instanceof TelegramApiException ? $error->errorCode : null,
+            'at' => now()->toIso8601String(),
+        ];
+
+        $this->auditChannel ??= $this->container->make('log')->channel($this->audit['channel'] ?? null);
+        $this->auditChannel->info('Telegram bot action', array_filter($context, static fn (mixed $v): bool => $v !== null));
     }
 
     /** @param array<string, mixed> $context */

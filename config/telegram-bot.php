@@ -214,6 +214,22 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Audit trail
+    |--------------------------------------------------------------------------
+    |
+    | One log entry per outgoing request: action, chat, initiating user,
+    | update id and outcome, without message content. Point it to an
+    | append-only channel and set retention there (e.g. daily, 365 days).
+    |
+    */
+
+    'audit' => [
+        'enabled' => (bool) env('TELEGRAM_AUDIT', false),
+        'channel' => env('TELEGRAM_AUDIT_CHANNEL'),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Global middleware
     |--------------------------------------------------------------------------
     |

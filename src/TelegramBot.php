@@ -105,7 +105,7 @@ class TelegramBot
         );
         $maxLength = $config['matching']['max_parameter_length'] ?? null;
         $this->matcher = new Matcher($this->middleware, is_numeric($maxLength) && (int) $maxLength > 0 ? (int) $maxLength : null);
-        $this->logger = new BotLogger($container, (array) ($config['logging'] ?? []));
+        $this->logger = new BotLogger($container, (array) ($config['logging'] ?? []), (array) ($config['audit'] ?? []));
     }
 
     /* -----------------------------------------------------------------
@@ -628,11 +628,13 @@ class TelegramBot
             );
         } catch (Throwable $e) {
             $this->logger->request($method, (hrtime(true) - $started) / 1e6, $e, $this->logContext($params));
+            $this->logger->audit($method, null, $e, $this->logContext($params));
 
             throw $e;
         }
 
         $this->logger->request($method, (hrtime(true) - $started) / 1e6, null, $this->logContext($params));
+        $this->logger->audit($method, $result, null, $this->logContext($params));
 
         if ($method === 'answerCallbackQuery') {
             $this->callbackAnswered = true;

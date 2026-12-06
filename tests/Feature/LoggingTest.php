@@ -56,3 +56,26 @@ it('logs failed updates as errors', function () {
     expect(fn () => $tester->receives('boom'))->toThrow(RuntimeException::class);
     expect($handler->hasErrorThatContains('Telegram update failed'))->toBeTrue();
 });
+
+it('writes an audit trail of outgoing requests', function () {
+    $handler = telegramLog();
+    config(['telegram-bot.audit.enabled' => true, 'telegram-bot.audit.channel' => 'telegram-test']);
+
+    Telegram::fake()->receives('call me Selim')->assertReply('Hello Selim');
+
+    $records = $handler->getRecords();
+    expect($records)->toHaveCount(1)
+        ->and($records[0]->message)->toBe('Telegram bot action')
+        ->and($records[0]->context)->toMatchArray(['action' => 'sendMessage', 'ok' => true, 'bot' => 'main', 'chat_id' => 100000001, 'user_id' => 100000001])
+        ->and($records[0]->context)->toHaveKeys(['update_id', 'message_id', 'at'])
+        ->and(json_encode($records[0]->context))->not->toContain('Selim');
+});
+
+it('does not audit when disabled', function () {
+    $handler = telegramLog();
+    config(['telegram-bot.audit.channel' => 'telegram-test']);
+
+    Telegram::fake()->receives('/start')->assertReply('Welcome!');
+
+    expect($handler->getRecords())->toBe([]);
+});
