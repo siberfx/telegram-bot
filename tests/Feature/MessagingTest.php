@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Sleep;
 use Siberfx\TelegramBot\Attachments\Image;
 use Siberfx\TelegramBot\Attachments\Location;
+use Siberfx\TelegramBot\Enums\ChatAction;
 use Siberfx\TelegramBot\Enums\ParseMode;
 use Siberfx\TelegramBot\Exceptions\TelegramApiException;
 use Siberfx\TelegramBot\Facades\Telegram;
@@ -150,4 +151,30 @@ it('does not throttle when the outgoing rate limit is disabled', function () {
     Telegram::fake()->bot->say('Hi', range(1, 50));
 
     Sleep::assertNeverSlept();
+});
+
+describe('typing indicators', function () {
+    it('sends a chat action to the current chat', function () {
+        Telegram::fake(setup: fn (TelegramBot $bot) => $bot->hears('photo', fn (TelegramBot $bot) => $bot->types(ChatAction::UploadPhoto)))
+            ->receives('photo')
+            ->assertSent('sendChatAction', fn (array $p) => $p === ['chat_id' => 100000001, 'action' => 'upload_photo']);
+    });
+
+    it('keeps the forum topic of the incoming message', function () {
+        $tester = Telegram::fake(setup: fn (TelegramBot $bot) => $bot->hears('type', fn (TelegramBot $bot) => $bot->types()));
+
+        $tester->receivesUpdate($tester->updates->message(['text' => 'type', 'is_topic_message' => true, 'message_thread_id' => 7]))
+            ->assertSent('sendChatAction', fn (array $p) => $p['action'] === 'typing' && $p['message_thread_id'] === 7);
+    });
+
+    it('waits after typing', function () {
+        Sleep::fake();
+
+        Telegram::fake(setup: fn (TelegramBot $bot) => $bot->hears('slow', fn (TelegramBot $bot) => $bot->typesAndWaits(1.5)->reply('Done')))
+            ->receives('slow')
+            ->assertTyping()
+            ->assertReply('Done');
+
+        Sleep::assertSequence([Sleep::for(1.5)->seconds()]);
+    });
 });

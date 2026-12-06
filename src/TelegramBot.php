@@ -689,7 +689,7 @@ class TelegramBot
     public function typesAndWaits(float $seconds, ChatAction $action = ChatAction::Typing): static
     {
         $this->types($action);
-        usleep((int) ($seconds * 1_000_000));
+        Sleep::for($seconds)->seconds();
 
         return $this;
     }
