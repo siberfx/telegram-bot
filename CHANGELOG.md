@@ -2,6 +2,11 @@
 
 All notable changes to `siberfx/telegram-bot` are documented in this file.
 
+## 0.2.1 - 2026-12-07
+
+### Changed
+- Allows Guzzle 8 (`guzzlehttp/guzzle ^7.8||^8.0`). The package does not use Guzzle directly; the test suite and PHPStan pass on Guzzle 7 and 8.
+
 ## 0.2.0 - 2026-12-06
 
 Security and stability release. See the new [production checklist](README.md#production-checklist).
